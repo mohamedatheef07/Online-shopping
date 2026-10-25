@@ -1,0 +1,26 @@
+{
+  "name": "online-marketplace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "",
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "main": "index.js",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm --workspace apps/web run dev",
+    "dev:api": "npm --workspace apps/api run start:dev",
+    "build:web": "npm --workspace apps/web run build",
+    "build:api": "npm --workspace apps/api run build",
+    "lint": "npm --workspace apps/web run lint && npm --workspace apps/api run lint",
+    "typecheck": "npm --workspace apps/web run typecheck && npm --workspace apps/api run typecheck",
+    "db:migrate": "npm --workspace apps/api run prisma:migrate",
+    "db:generate": "npm --workspace apps/api run prisma:generate",
+    "db:seed": "npm --workspace apps/api run prisma:seed"
+  },
+  "packageManager": "npm@11.13.0"
+}
