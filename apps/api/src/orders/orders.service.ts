@@ -114,13 +114,15 @@ export class OrdersService {
     const initialStatus = isCod ? OrderStatus.CONFIRMED : OrderStatus.PENDING_PAYMENT;
     const initialPaymentStatus = isCod ? PaymentStatus.PENDING : PaymentStatus.PENDING;
 
+    const cartItems = profile.cart!.items;
+
     // Execute multi-seller order creation in single transaction
     const createdOrder = await this.prisma.$transaction(async (tx) => {
       let overallSubtotal = new Prisma.Decimal(0);
       let overallDelivery = new Prisma.Decimal(0);
 
       // Decrement stock for all ordered items
-      for (const item of profile.cart.items) {
+      for (const item of cartItems) {
         if (item.productVariantId) {
           await tx.productVariant.update({
             where: { id: item.productVariantId },

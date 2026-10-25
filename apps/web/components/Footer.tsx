@@ -1,3 +1,5 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
 
@@ -70,7 +72,7 @@ export default function Footer() {
 
         <div className="mt-12 pt-8 border-t border-zinc-900 flex flex-col sm:flex-row items-center justify-between text-xs text-zinc-500 gap-4">
           <div>
-            &copy; {new Date().getFullYear()} On•Line Marketplace (Pvt) Ltd. All rights reserved.
+            &copy; 2026 On•Line Marketplace (Pvt) Ltd. All rights reserved.
           </div>
           <div className="flex gap-6">
             <Link href="/privacy" className="hover:text-zinc-300">Privacy Policy</Link>
