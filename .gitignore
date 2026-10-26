@@ -5,7 +5,7 @@ coverage
 .env
 .env.*
 !.env.example
-/dist
+dist
 /.vscode
 .DS_Store
 npm-debug.log*
