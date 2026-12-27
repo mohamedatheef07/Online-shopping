@@ -1,9 +1,13 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { getCartItems, getCartCoupon, clearCart, CartItem } from '../../lib/cart';
 
 export default function CheckoutPage() {
+  const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [couponCode, setCouponCode] = useState('');
+  const [isLoaded, setIsLoaded] = useState(false);
   const [formData, setFormData] = useState({
     recipientName: 'Kavinda Perera',
     phone: '077 123 4567',
@@ -20,44 +24,77 @@ export default function CheckoutPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderComplete, setOrderComplete] = useState<any>(null);
 
-  const subtotal = 11600;
-  const shopsCount = 2;
+  useEffect(() => {
+    const syncCheckoutCart = () => {
+      setCartItems(getCartItems());
+      setCouponCode(getCartCoupon());
+      setIsLoaded(true);
+    };
+    syncCheckoutCart();
+    window.addEventListener('storage', syncCheckoutCart);
+    window.addEventListener('cart_updated', syncCheckoutCart as EventListener);
+    return () => {
+      window.removeEventListener('storage', syncCheckoutCart);
+      window.removeEventListener('cart_updated', syncCheckoutCart as EventListener);
+    };
+  }, []);
+
+  // Group by shop
+  const shopGroups = cartItems.reduce((acc, item) => {
+    const key = item.shopId || item.shopSlug || 'default_shop';
+    if (!acc[key]) {
+      acc[key] = {
+        shopName: item.shopName,
+        shopSlug: item.shopSlug,
+        items: [],
+        deliveryFee: 350,
+      };
+    }
+    acc[key].items.push(item);
+    return acc;
+  }, {} as Record<string, { shopName: string; shopSlug: string; items: CartItem[]; deliveryFee: number }>);
+
+  const subtotal = cartItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+  const shopsCount = Object.keys(shopGroups).length;
   const deliveryTotal = shopsCount * 350;
-  const grandTotal = subtotal + deliveryTotal;
+  const discount = couponCode ? Math.round(subtotal * 0.1) : 0;
+  const grandTotal = Math.max(0, subtotal + deliveryTotal - discount);
 
   const handlePlaceOrder = (e: React.FormEvent) => {
     e.preventDefault();
+    if (cartItems.length === 0) return;
     setIsSubmitting(true);
+
+    const snapshotItems = [...cartItems];
+    const snapshotGroups = Object.values(shopGroups);
+    const snapshotGrandTotal = grandTotal;
 
     setTimeout(() => {
       setIsSubmitting(false);
+
+      const generatedSuborders = snapshotGroups.map((group) => ({
+        shopName: group.shopName,
+        itemsCount: group.items.reduce((s, i) => s + i.quantity, 0),
+        itemsSummary: group.items.map((i) => `${i.productName} (x${i.quantity})`).join(', '),
+        deliveryFee: group.deliveryFee,
+        status: 'Processing (Pending Boutique Dispatch)',
+      }));
+
       setOrderComplete({
-        orderId: `ONL-${Date.now().toString().slice(-6)}`,
-        date: 'October 25, 2026',
-        grandTotal,
+        orderId: `ONL-LK-${Date.now().toString().slice(-6)}`,
+        date: 'Today, 2026',
+        grandTotal: snapshotGrandTotal,
+        itemCount: snapshotItems.reduce((s, i) => s + i.quantity, 0),
         paymentMethod: formData.paymentMethod,
         recipient: formData.recipientName,
-        address: `${formData.addressLine1}, ${formData.city}`,
-        suborders: [
-          {
-            shopName: 'Colombo Threads',
-            itemsCount: 1,
-            deliveryFee: 350,
-            status: 'Processing (Pending Dispatch)',
-          },
-          {
-            shopName: 'Ceylon Glow Organics',
-            itemsCount: 2,
-            deliveryFee: 350,
-            status: 'Processing (Pending Dispatch)',
-          },
-        ],
+        address: `${formData.addressLine1}, ${formData.city}, ${formData.district}`,
+        suborders: generatedSuborders,
       });
-      try {
-        localStorage.setItem('online_cart_count', '0');
-        window.dispatchEvent(new Event('storage'));
-      } catch (err) {}
-    }, 1200);
+
+      clearCart();
+      setCartItems([]);
+      setCouponCode('');
+    }, 1000);
   };
 
   if (orderComplete) {
@@ -101,6 +138,9 @@ export default function CheckoutPage() {
                 <div key={i} className="p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-200/60 dark:border-zinc-700/60 flex items-center justify-between text-xs">
                   <div>
                     <div className="font-bold text-zinc-900 dark:text-white">🏬 {sub.shopName}</div>
+                    {sub.itemsSummary && (
+                      <div className="text-zinc-600 dark:text-zinc-300 mt-0.5">{sub.itemsSummary}</div>
+                    )}
                     <div className="text-zinc-500 mt-0.5">{sub.itemsCount} item(s) • Courier fee: Rs. {sub.deliveryFee}</div>
                   </div>
                   <span className="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 font-semibold text-[11px]">
@@ -124,6 +164,46 @@ export default function CheckoutPage() {
           >
             Continue Shopping
           </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isLoaded) {
+    return (
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center text-sm text-zinc-500">
+        Loading checkout...
+      </div>
+    );
+  }
+
+  if (cartItems.length === 0) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
+        <div className="text-center py-16 bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-4">
+          <div className="w-16 h-16 rounded-full bg-emerald-50 dark:bg-emerald-950 text-emerald-600 text-3xl flex items-center justify-center mx-auto">
+            🛍️
+          </div>
+          <h1 className="text-2xl font-extrabold text-zinc-900 dark:text-white">
+            Your cart is empty
+          </h1>
+          <p className="text-sm text-zinc-500 max-w-md mx-auto">
+            Add products to your shopping cart before proceeding to multi-seller checkout.
+          </p>
+          <div className="pt-2 flex justify-center gap-3">
+            <Link
+              href="/products"
+              className="px-7 py-3 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-md transition-all"
+            >
+              Browse Products &rarr;
+            </Link>
+            <Link
+              href="/cart"
+              className="px-7 py-3 rounded-full border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-sm transition-all"
+            >
+              Back to Cart
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -208,13 +288,38 @@ export default function CheckoutPage() {
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
                   District *
                 </label>
-                <input
-                  type="text"
+                <select
                   required
                   value={formData.district}
                   onChange={(e) => setFormData({ ...formData, district: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                />
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800 text-sm focus:outline-none focus:ring-1 focus:ring-emerald-500 text-zinc-900 dark:text-zinc-100"
+                >
+                  <option value="Colombo">Colombo (Western)</option>
+                  <option value="Gampaha">Gampaha (Western)</option>
+                  <option value="Kalutara">Kalutara (Western)</option>
+                  <option value="Kandy">Kandy (Central)</option>
+                  <option value="Matale">Matale (Central)</option>
+                  <option value="Nuwara Eliya">Nuwara Eliya (Central)</option>
+                  <option value="Galle">Galle (Southern)</option>
+                  <option value="Matara">Matara (Southern)</option>
+                  <option value="Hambantota">Hambantota (Southern)</option>
+                  <option value="Jaffna">Jaffna (Northern)</option>
+                  <option value="Kilinochchi">Kilinochchi (Northern)</option>
+                  <option value="Mannar">Mannar (Northern)</option>
+                  <option value="Vavuniya">Vavuniya (Northern)</option>
+                  <option value="Mullaitivu">Mullaitivu (Northern)</option>
+                  <option value="Batticaloa">Batticaloa (Eastern)</option>
+                  <option value="Ampara">Ampara (Eastern)</option>
+                  <option value="Trincomalee">Trincomalee (Eastern)</option>
+                  <option value="Kurunegala">Kurunegala (North Western)</option>
+                  <option value="Puttalam">Puttalam (North Western)</option>
+                  <option value="Anuradhapura">Anuradhapura (North Central)</option>
+                  <option value="Polonnaruwa">Polonnaruwa (North Central)</option>
+                  <option value="Badulla">Badulla (Uva)</option>
+                  <option value="Monaragala">Monaragala (Uva)</option>
+                  <option value="Ratnapura">Ratnapura (Sabaragamuwa)</option>
+                  <option value="Kegalle">Kegalle (Sabaragamuwa)</option>
+                </select>
               </div>
 
               <div>
@@ -301,19 +406,56 @@ export default function CheckoutPage() {
         {/* Right: Order Summary */}
         <div className="lg:col-span-5">
           <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200/80 dark:border-zinc-800 p-6 sm:p-8 shadow-sm space-y-6 sticky top-24">
-            <h2 className="text-base font-bold text-zinc-900 dark:text-white">
-              Order Breakdown
-            </h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-zinc-900 dark:text-white">
+                Order Breakdown
+              </h2>
+              <Link href="/cart" className="text-xs font-semibold text-emerald-600 hover:underline">
+                Edit Cart
+              </Link>
+            </div>
 
-            <div className="space-y-3 text-xs divide-y divide-zinc-100 dark:divide-zinc-800">
-              <div className="pt-2 flex justify-between text-zinc-600 dark:text-zinc-400">
-                <span>Handcrafted Batik Floral Maxi Dress (x1)</span>
-                <span className="font-semibold text-zinc-900 dark:text-white">Rs. 5,200</span>
-              </div>
-              <div className="pt-2 flex justify-between text-zinc-600 dark:text-zinc-400">
-                <span>Ceylon Glow Serum 50ml (x2)</span>
-                <span className="font-semibold text-zinc-900 dark:text-white">Rs. 6,400</span>
-              </div>
+            <div className="space-y-4 text-xs">
+              {Object.entries(shopGroups).map(([shopId, group]) => (
+                <div
+                  key={shopId}
+                  className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-800/50 border border-zinc-200/70 dark:border-zinc-800 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between font-bold text-zinc-900 dark:text-white pb-1.5 border-b border-zinc-200/70 dark:border-zinc-700/70">
+                    <span>🏬 {group.shopName}</span>
+                    <span className="text-[11px] font-medium text-zinc-500">
+                      Courier: Rs. {group.deliveryFee.toLocaleString()}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2">
+                    {group.items.map((item) => (
+                      <div key={item.id} className="flex justify-between gap-3 items-start">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={item.image}
+                            alt={item.productName}
+                            className="w-10 h-10 rounded-lg object-cover bg-zinc-100 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <div className="font-semibold text-zinc-800 dark:text-zinc-200 line-clamp-1">
+                              {item.productName} (x{item.quantity})
+                            </div>
+                            {item.variantLabel && (
+                              <div className="text-[11px] text-zinc-500 truncate">
+                                {item.variantLabel}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <span className="font-semibold text-zinc-900 dark:text-white shrink-0">
+                          Rs. {(item.price * item.quantity).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
 
             <div className="space-y-3 pt-4 border-t border-zinc-200 dark:border-zinc-800 text-sm">
@@ -323,9 +465,18 @@ export default function CheckoutPage() {
               </div>
 
               <div className="flex justify-between text-zinc-600 dark:text-zinc-400">
-                <span>Islandwide Delivery (2 Shops @ Rs. 350)</span>
+                <span>
+                  Islandwide Delivery ({shopsCount} Shop{shopsCount === 1 ? '' : 's'} @ Rs. 350)
+                </span>
                 <span className="font-semibold text-zinc-900 dark:text-white">Rs. {deliveryTotal.toLocaleString()}</span>
               </div>
+
+              {discount > 0 && (
+                <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                  <span>Promo ({couponCode} - 10%)</span>
+                  <span className="font-semibold">- Rs. {discount.toLocaleString()}</span>
+                </div>
+              )}
 
               <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex justify-between items-baseline">
                 <span className="text-base font-bold text-zinc-900 dark:text-white">Total Amount</span>

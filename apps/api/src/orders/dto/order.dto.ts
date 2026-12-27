@@ -66,6 +66,14 @@ export class UpdateDeliveryDto {
   notes?: string;
 }
 
+export class CancelOrderDto {
+  @ApiPropertyOptional({ example: 'Changed my mind before dispatch' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+}
+
 export class OrderQueryDto {
   @ApiPropertyOptional({ enum: OrderStatus })
   @IsOptional()

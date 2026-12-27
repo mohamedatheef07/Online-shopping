@@ -95,6 +95,7 @@ async function main() {
     { key: 'ENABLE_PRODUCT_MODERATION', value: 'false' },
     { key: 'ALLOW_CASH_ON_DELIVERY', value: 'true' },
     { key: 'SUPPORT_EMAIL', value: 'support@online.lk' },
+    { key: 'ADMIN_ALERT_PHONE', value: '' },
   ];
 
   for (const setting of settings) {

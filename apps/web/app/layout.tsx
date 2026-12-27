@@ -1,23 +1,27 @@
 import type { Metadata } from 'next';
-import { Geist, Geist_Mono } from 'next/font/google';
+import { Plus_Jakarta_Sans, Playfair_Display } from 'next/font/google';
 import './globals.css';
-import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
+import RootShell from '../components/RootShell';
 
-const geistSans = Geist({
-  variable: '--font-geist-sans',
+const plusJakartaSans = Plus_Jakarta_Sans({
+  variable: '--font-sans',
   subsets: ['latin'],
+  weight: ['300', '400', '500', '600', '700', '800'],
+  display: 'swap',
 });
 
-const geistMono = Geist_Mono({
-  variable: '--font-geist-mono',
+const playfairDisplay = Playfair_Display({
+  variable: '--font-serif',
   subsets: ['latin'],
+  weight: ['400', '500', '600', '700', '800', '900'],
+  style: ['normal', 'italic'],
+  display: 'swap',
 });
 
 export const metadata: Metadata = {
-  title: 'On•Line | Sri Lanka Curated Multi-Vendor Marketplace',
+  title: "On•Line | Sri Lanka's Curated Multi-Vendor Marketplace",
   description:
-    'Discover Sri Lanka’s premier marketplace for dresses, cosmetics, skincare, fashion accessories, shoes, and handcrafted goods with islandwide delivery.',
+    "Discover Sri Lanka's premier marketplace for dresses, cosmetics, skincare, fashion accessories, shoes, and handcrafted goods with islandwide delivery.",
 };
 
 export default function RootLayout({
@@ -28,12 +32,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${plusJakartaSans.variable} ${playfairDisplay.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col bg-white dark:bg-black text-zinc-900 dark:text-zinc-50 font-sans selection:bg-emerald-500 selection:text-white">
-        <Navbar />
-        <main className="flex-1">{children}</main>
-        <Footer />
+      <body className="min-h-full flex flex-col bg-stone-50/50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 font-sans selection:bg-emerald-600 selection:text-white">
+        {/* RootShell is a client component that conditionally renders
+            the customer Navbar/Footer only when NOT inside admin or seller portals */}
+        <RootShell>{children}</RootShell>
       </body>
     </html>
   );

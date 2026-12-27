@@ -25,6 +25,7 @@ import {
   VerifyEmailDto,
 } from './dto/auth.dto';
 import { AuthGuard } from './guards/auth.guard';
+import { RateLimitGuard } from '../common/guards/rate-limit.guard';
 import { Request, Response } from 'express';
 
 const COOKIE_NAME = 'session_token';
@@ -42,6 +43,7 @@ export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Post('register')
+  @UseGuards(RateLimitGuard)
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({ summary: 'Register a new customer account' })
   @ApiResponse({ status: 201, description: 'Registration successful' })
@@ -61,6 +63,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @UseGuards(RateLimitGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Log in and receive a session token' })
   @ApiResponse({ status: 200, description: 'Login successful' })
@@ -105,6 +108,7 @@ export class AuthController {
   }
 
   @Post('forgot-password')
+  @UseGuards(RateLimitGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Request a password reset link' })
   async forgotPassword(@Body() dto: ForgotPasswordDto) {
@@ -112,6 +116,7 @@ export class AuthController {
   }
 
   @Post('reset-password')
+  @UseGuards(RateLimitGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset password using a reset token' })
   async resetPassword(@Body() dto: ResetPasswordDto) {

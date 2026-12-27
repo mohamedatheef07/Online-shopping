@@ -33,7 +33,7 @@ export default function SellerRegisterPage() {
 
     try {
       // Simulate/call API
-      const res = await fetch('http://localhost:4000/api/v1/shops/register', {
+      const res = await fetch('http://localhost:3001/api/v1/shops/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

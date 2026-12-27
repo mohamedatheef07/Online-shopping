@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
+import { EmailService } from '../notifications/email.service';
 import * as argon2 from 'argon2';
 import * as crypto from 'crypto';
 import {
@@ -28,6 +29,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
+    private readonly emailService: EmailService,
   ) {}
 
   // ─── Register ──────────────────────────────────────────────────────────────
@@ -65,8 +67,13 @@ export class AuthService {
 
     this.logger.log(`Customer registered: ${user.id}`);
 
-    // TODO: send verification email via notification service
-    // In dev, return token directly; in prod this should be sent via email only
+    const appUrl = this.configService.get<string>('APP_URL') ?? 'http://localhost:3000';
+    await this.emailService.sendEmail({
+      to: user.email,
+      subject: 'Verify your On?Line account email',
+      text: `Welcome to On?Line! Verify your email using: ${appUrl}/verify-email?token=${emailVerificationToken}`,
+    });
+
     return {
       message:
         'Registration successful. Please check your email to verify your account.',
@@ -165,7 +172,12 @@ export class AuthService {
       },
     });
 
-    // TODO: send reset email via notification service
+    const appUrl = this.configService.get<string>('APP_URL') ?? 'http://localhost:3000';
+    await this.emailService.sendEmail({
+      to: user.email,
+      subject: 'Reset your On?Line password',
+      text: `Reset your password using: ${appUrl}/reset-password?token=${resetToken}`,
+    });
     this.logger.log(`Password reset requested for user: ${user.id}`);
 
     return {
@@ -227,7 +239,11 @@ export class AuthService {
 
   // ─── Admin Bootstrap ───────────────────────────────────────────────────────
 
-  async bootstrapAdmin(email: string, password: string) {
+  async bootstrapAdmin(
+    email: string,
+    password: string,
+    profile?: { firstName?: string; lastName?: string; phone?: string },
+  ) {
     const existingAdmin = await this.prisma.user.findFirst({
       where: { role: UserRole.ADMIN },
     });
@@ -253,6 +269,17 @@ export class AuthService {
         passwordHash,
         role: UserRole.ADMIN,
         emailVerified: true,
+        ...(profile?.firstName
+          ? {
+              customerProfile: {
+                create: {
+                  firstName: profile.firstName,
+                  lastName: profile.lastName ?? '',
+                  phone: profile.phone,
+                },
+              },
+            }
+          : {}),
       },
     });
 

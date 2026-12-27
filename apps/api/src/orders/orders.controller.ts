@@ -23,6 +23,7 @@ import {
   UpdateOrderStatusDto,
   UpdateDeliveryDto,
   OrderQueryDto,
+  CancelOrderDto,
 } from './dto/order.dto';
 import { AuthGuard, Roles } from '../auth/guards/auth.guard';
 import { UserRole } from '@prisma/client';
@@ -64,6 +65,32 @@ export class OrdersController {
     @Param('id') id: string,
   ) {
     return this.ordersService.getCustomerOrderById(req.user.id, id);
+  }
+
+  @Post('detail/:id/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Cancel or request cancellation of a customer order' })
+  async cancelCustomerOrder(
+    @Req() req: Request & { user: { id: string } },
+    @Param('id') id: string,
+    @Body() dto: CancelOrderDto,
+  ) {
+    return this.ordersService.cancelCustomerOrder(req.user.id, id, dto);
+  }
+
+  @Post('seller/:sellerOrderId/return')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request return for a delivered seller suborder' })
+  async requestReturn(
+    @Req() req: Request & { user: { id: string } },
+    @Param('sellerOrderId') sellerOrderId: string,
+    @Body() dto: CancelOrderDto,
+  ) {
+    return this.ordersService.requestSellerOrderReturn(
+      req.user.id,
+      sellerOrderId,
+      dto,
+    );
   }
 
   // ─── Seller Endpoints ────────────────────────────────────────────────────────

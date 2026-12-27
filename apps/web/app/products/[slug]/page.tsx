@@ -3,50 +3,69 @@
 import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { addToCart } from '../../../lib/cart';
+import { findProductBySlug } from '../../../lib/catalog';
 
 function ProductDetailContent() {
   const params = useParams();
   const slug = params?.slug as string;
 
-  const [selectedSize, setSelectedSize] = useState('M');
-  const [selectedColor, setSelectedColor] = useState('Indigo');
+  const matched = findProductBySlug(slug);
+  const sizes = matched.sizes ?? ['Standard'];
+  const colors = matched.colors ?? ['Default'];
+  const images = matched.images ?? [matched.imageUrl];
+
+  const [selectedSize, setSelectedSize] = useState(sizes[0]);
+  const [selectedColor, setSelectedColor] = useState(colors[0]);
   const [quantity, setQuantity] = useState(1);
   const [addedNotice, setAddedNotice] = useState(false);
 
-  // Mock product data for display
   const product = {
-    name: 'Handcrafted Batik Floral Maxi Dress',
-    brand: 'Colombo Threads',
-    shopName: 'Colombo Threads',
-    shopSlug: 'colombo-threads',
-    basePrice: 6500,
-    salePrice: 5200,
+    id: matched.id,
+    slug: matched.slug,
+    name: matched.name,
+    brand: matched.brand,
+    shopName: matched.shopName,
+    shopSlug: matched.shopSlug,
+    basePrice: matched.basePrice,
+    salePrice: matched.salePrice,
     description:
-      'Individually hand-dyed by master batik artisans in Sri Lanka using 100% breathable natural cotton. Designed for tropical elegance, this maxi dress features a flattering silhouette, side pockets, and timeless floral motifs.',
-    rating: 4.9,
-    reviewCount: 28,
-    sizes: ['S', 'M', 'L', 'XL'],
-    colors: ['Indigo', 'Emerald Green', 'Terracotta'],
-    images: [
-      'https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=800&q=80',
-      'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=800&q=80',
-    ],
-    details: [
-      { label: 'Fabric', value: '100% Breathable Cotton Handloom' },
-      { label: 'Origin', value: 'Handmade in Colombo, Sri Lanka' },
-      { label: 'Care', value: 'Gentle hand wash in cold water' },
+      matched.description ||
+      'Authentic Sri Lankan boutique item crafted with care and delivered islandwide.',
+    rating: matched.rating,
+    reviewCount: matched.reviewCount,
+    sizes,
+    colors,
+    images,
+    details: matched.details ?? [
+      { label: 'Brand', value: matched.brand },
+      { label: 'Boutique', value: matched.shopName },
       { label: 'Delivery', value: '2-4 business days islandwide courier' },
     ],
   };
 
   const [selectedImage, setSelectedImage] = useState(product.images[0]);
 
+  const effectivePrice = product.salePrice ?? product.basePrice;
+  const hasDiscount = product.salePrice !== null && product.salePrice < product.basePrice;
+  const discountPercent = hasDiscount
+    ? Math.round(((product.basePrice - product.salePrice!) / product.basePrice) * 100)
+    : 0;
+
   const handleAddToCart = () => {
     try {
-      const current = parseInt(localStorage.getItem('online_cart_count') || '0', 10);
-      localStorage.setItem('online_cart_count', (current + quantity).toString());
-      window.dispatchEvent(new Event('storage'));
+      addToCart({
+        productId: product.id,
+        productName: product.name,
+        productSlug: product.slug,
+        price: effectivePrice,
+        quantity: quantity,
+        image: selectedImage,
+        shopId: product.shopSlug,
+        shopName: product.shopName,
+        shopSlug: product.shopSlug,
+        variantLabel: `Size: ${selectedSize} • Color: ${selectedColor}`,
+      });
       setAddedNotice(true);
       setTimeout(() => setAddedNotice(false), 3000);
     } catch (e) {}
@@ -115,14 +134,18 @@ function ProductDetailContent() {
           {/* Pricing */}
           <div className="flex items-baseline gap-3">
             <span className="text-3xl font-black text-emerald-600 dark:text-emerald-400">
-              Rs. {product.salePrice.toLocaleString()}
+              Rs. {effectivePrice.toLocaleString()}
             </span>
-            <span className="text-base text-zinc-400 line-through">
-              Rs. {product.basePrice.toLocaleString()}
-            </span>
-            <span className="text-xs font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 rounded-md">
-              20% OFF
-            </span>
+            {hasDiscount && (
+              <>
+                <span className="text-base text-zinc-400 line-through">
+                  Rs. {product.basePrice.toLocaleString()}
+                </span>
+                <span className="text-xs font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 rounded-md">
+                  {discountPercent}% OFF
+                </span>
+              </>
+            )}
           </div>
 
           <p className="text-sm text-zinc-600 dark:text-zinc-300 leading-relaxed">
@@ -175,8 +198,8 @@ function ProductDetailContent() {
 
           {/* Quantity & Add to Cart */}
           <div className="space-y-3 pt-4">
-            <div className="flex items-center gap-4">
-              <div className="flex items-center border border-zinc-300 dark:border-zinc-700 rounded-full bg-zinc-50 dark:bg-zinc-800 p-1">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="flex items-center justify-between border border-zinc-300 dark:border-zinc-700 rounded-full bg-zinc-50 dark:bg-zinc-800 p-1 shrink-0">
                 <button
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   className="w-8 h-8 flex items-center justify-center font-bold text-zinc-600 hover:text-black dark:text-zinc-300"
@@ -194,15 +217,23 @@ function ProductDetailContent() {
 
               <button
                 onClick={handleAddToCart}
-                className="flex-1 py-3.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2"
+                className="flex-1 py-3.5 px-6 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-lg shadow-emerald-600/30 transition-all flex items-center justify-center gap-2"
               >
-                <span>Add to Shopping Cart</span>
+                <span>Add to Cart</span>
               </button>
+
+              <Link
+                href="/checkout"
+                onClick={handleAddToCart}
+                className="py-3.5 px-6 rounded-full bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 hover:bg-zinc-800 dark:hover:bg-zinc-100 font-bold text-sm shadow-md transition-all text-center"
+              >
+                Buy Now
+              </Link>
             </div>
 
             {addedNotice && (
               <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-semibold flex items-center justify-between">
-                <span>✓ Added to cart!</span>
+                <span>✓ Added to shopping cart!</span>
                 <Link href="/cart" className="underline font-bold">
                   View Cart &rarr;
                 </Link>

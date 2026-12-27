@@ -81,6 +81,8 @@ enum DeliveryStatus {
 enum NotificationChannel {
   IN_APP
   EMAIL
+  SMS
+  WHATSAPP
 }
 
 enum CouponType {
@@ -325,12 +327,28 @@ model ProductVariant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  product    Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
   cartItems  CartItem[]
   orderItems OrderItem[]
+  movements  InventoryMovement[]
 
   @@index([productId])
   @@map("product_variants")
+}
+
+model InventoryMovement {
+  id               String   @id @default(cuid())
+  productVariantId String
+  delta            Int
+  reason           String
+  referenceId      String?
+  createdBy        String?
+  createdAt        DateTime @default(now())
+
+  productVariant ProductVariant @relation(fields: [productVariantId], references: [id], onDelete: Cascade)
+
+  @@index([productVariantId])
+  @@map("inventory_movements")
 }
 
 // ─── Cart ─────────────────────────────────────────────────────────────────────
@@ -486,11 +504,12 @@ model Payment {
 }
 
 model PaymentEvent {
-  id        String   @id @default(cuid())
-  paymentId String
-  type      String
-  data      Json?
-  createdAt DateTime @default(now())
+  id              String   @id @default(cuid())
+  paymentId       String
+  type            String
+  providerEventId String?  @unique
+  data            Json?
+  createdAt       DateTime @default(now())
 
   payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
 
@@ -604,7 +623,9 @@ model Coupon {
   code          String     @unique
   type          CouponType
   value         Decimal    @db.Decimal(10, 2)
+  maxDiscount   Decimal?   @db.Decimal(12, 2)
   minOrderValue Decimal?   @db.Decimal(12, 2)
+  shopId        String?
   maxUsage      Int?
   usageCount    Int        @default(0)
   isActive      Boolean    @default(true)

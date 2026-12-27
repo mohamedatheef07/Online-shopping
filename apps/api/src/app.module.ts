@@ -11,22 +11,34 @@ import { OrdersModule } from './orders/orders.module';
 import { PaymentsModule } from './payments/payments.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AdminModule } from './admin/admin.module';
+import { CustomersModule } from './customers/customers.module';
+import { CouponsModule } from './coupons/coupons.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { SettlementsModule } from './settlements/settlements.module';
+import { UploadsModule } from './uploads/uploads.module';
+import { validateEnvironment } from './common/env.validation';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: ['.env', '../../.env'],
+      validate: validateEnvironment,
     }),
     PrismaModule,
     HealthModule,
     AuthModule,
+    CustomersModule,
     CategoriesModule,
     ShopsModule,
     ProductsModule,
     CartModule,
+    CouponsModule,
     OrdersModule,
     PaymentsModule,
+    SettlementsModule,
+    ReviewsModule,
+    UploadsModule,
     NotificationsModule,
     AdminModule,
   ],

@@ -2,8 +2,9 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
-import * as cookieParser from 'cookie-parser';
+import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { GlobalHttpExceptionFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -11,10 +12,20 @@ async function bootstrap() {
 
   app.use(cookieParser());
 
+  // Basic security headers
+  app.use((_req: any, res: any, next: () => void) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    next();
+  });
+
   app.enableCors({
-    origin: configService.get<string>('APP_URL') ?? '*',
+    origin: configService.get<string>('APP_URL') ?? 'http://localhost:3000',
     credentials: true,
   });
+
+  app.useGlobalFilters(new GlobalHttpExceptionFilter());
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -26,8 +37,9 @@ async function bootstrap() {
 
   const config = new DocumentBuilder()
     .setTitle('On?Line API')
-    .setDescription('On?Line marketplace and marketplace management API')
+    .setDescription('On?Line multi-vendor marketplace and management API')
     .setVersion('1.0')
+    .addBearerAuth()
     .addTag('health')
     .build();
 

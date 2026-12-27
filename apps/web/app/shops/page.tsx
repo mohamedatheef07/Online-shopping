@@ -132,14 +132,14 @@ export default function ShopsPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
       {/* Page Header */}
       <div className="mb-10 text-center max-w-2xl mx-auto space-y-3">
-        <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 tracking-wider uppercase">
-          Curated Boutiques & Artisans
+        <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 tracking-wider uppercase px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800">
+          Curated Lankan Boutiques & Artisans
         </span>
-        <h1 className="text-3xl sm:text-4xl font-black text-zinc-900 dark:text-white tracking-tight">
-          Explore Sri Lankan Shops
+        <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-zinc-950 dark:text-white tracking-tight font-display">
+          Explore Sri Lankan <span className="font-serif-luxury italic font-normal text-gradient-emerald">Independent Shops</span>
         </h1>
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          Discover verified independent stores and creators from Colombo to Jaffna. Every purchase supports local entrepreneurs.
+        <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+          Discover verified independent stores, fashion houses, and organic skincare creators from Colombo, Kandy, Galle, and Jaffna. Every purchase directly empowers local entrepreneurs.
         </p>
       </div>
 

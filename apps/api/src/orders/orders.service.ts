@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -10,7 +11,13 @@ import {
   UpdateOrderStatusDto,
   UpdateDeliveryDto,
   OrderQueryDto,
+  CancelOrderDto,
 } from './dto/order.dto';
+import { CouponsService } from '../coupons/coupons.service';
+import {
+  OrderAlertsService,
+  ShopOrderAlertPayload,
+} from '../notifications/order-alerts.service';
 import {
   OrderStatus,
   PaymentStatus,
@@ -38,7 +45,13 @@ const VALID_SELLER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(OrdersService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly couponsService: CouponsService,
+    private readonly orderAlertsService: OrderAlertsService,
+  ) {}
 
   // ─── Multi-Seller Checkout ───────────────────────────────────────────────────
 
@@ -117,22 +130,31 @@ export class OrdersService {
     const cartItems = profile.cart!.items;
 
     // Execute multi-seller order creation in single transaction
-    const createdOrder = await this.prisma.$transaction(async (tx) => {
+    const checkoutResult = await this.prisma.$transaction(async (tx) => {
       let overallSubtotal = new Prisma.Decimal(0);
       let overallDelivery = new Prisma.Decimal(0);
 
-      // Decrement stock for all ordered items
+      // Atomically decrement stock with oversell protection (stock >= quantity)
       for (const item of cartItems) {
         if (item.productVariantId) {
-          await tx.productVariant.update({
-            where: { id: item.productVariantId },
+          const updated = await tx.productVariant.updateMany({
+            where: {
+              id: item.productVariantId,
+              isActive: true,
+              stock: { gte: item.quantity },
+            },
             data: { stock: { decrement: item.quantity } },
           });
+          if (updated.count === 0) {
+            throw new BadRequestException(
+              `Insufficient stock for "${item.product.name}". Please review your cart.`,
+            );
+          }
         }
       }
 
       // First calculate totals
-      for (const [shopId, items] of shopItemsMap.entries()) {
+      for (const [, items] of shopItemsMap.entries()) {
         const deliveryFee = new Prisma.Decimal(350); // Flat standard per-shop delivery fee
         overallDelivery = overallDelivery.plus(deliveryFee);
 
@@ -146,7 +168,53 @@ export class OrdersService {
         }
       }
 
-      const grandTotal = overallSubtotal.plus(overallDelivery);
+      // Validate and apply optional coupon atomically
+      let discountTotal = new Prisma.Decimal(0);
+      let appliedCouponId: string | null = null;
+
+      if (dto.couponCode?.trim()) {
+        const normalizedCode = dto.couponCode.trim().toUpperCase();
+        const coupon = await tx.coupon.findUnique({ where: { code: normalizedCode } });
+        if (!coupon) {
+          throw new BadRequestException('Invalid coupon code');
+        }
+
+        let eligibleSubtotal = new Prisma.Decimal(0);
+        for (const item of cartItems) {
+          if (coupon.shopId && item.product.shopId !== coupon.shopId) {
+            continue;
+          }
+          const unitPrice =
+            item.productVariant?.price ??
+            item.product.salePrice ??
+            item.product.basePrice;
+          eligibleSubtotal = eligibleSubtotal.plus(unitPrice.mul(item.quantity));
+        }
+
+        discountTotal = this.couponsService.computeDiscount(coupon, eligibleSubtotal);
+
+        if (coupon.maxUsage !== null) {
+          const redeemed = await tx.coupon.updateMany({
+            where: { id: coupon.id, usageCount: { lt: coupon.maxUsage } },
+            data: { usageCount: { increment: 1 } },
+          });
+          if (redeemed.count === 0) {
+            throw new BadRequestException('This coupon code has reached its usage limit');
+          }
+        } else {
+          await tx.coupon.update({
+            where: { id: coupon.id },
+            data: { usageCount: { increment: 1 } },
+          });
+        }
+
+        appliedCouponId = coupon.id;
+      }
+
+      const grandTotal = Prisma.Decimal.max(
+        new Prisma.Decimal(0),
+        overallSubtotal.plus(overallDelivery).minus(discountTotal),
+      );
 
       // Create parent Order
       const parentOrder = await tx.order.create({
@@ -157,11 +225,38 @@ export class OrdersService {
           paymentStatus: initialPaymentStatus,
           currency: 'LKR',
           subtotal: overallSubtotal,
+          discountTotal,
           deliveryTotal: overallDelivery,
           grandTotal,
+          couponId: appliedCouponId,
           notes: dto.notes,
         },
       });
+
+      if (appliedCouponId && discountTotal.gt(0)) {
+        await tx.couponRedemption.create({
+          data: {
+            couponId: appliedCouponId,
+            orderId: parentOrder.id,
+            discount: discountTotal,
+          },
+        });
+      }
+
+      // Log inventory movements
+      for (const item of cartItems) {
+        if (item.productVariantId) {
+          await tx.inventoryMovement.create({
+            data: {
+              productVariantId: item.productVariantId,
+              delta: -item.quantity,
+              reason: 'ORDER_CHECKOUT',
+              referenceId: parentOrder.id,
+              createdBy: userId,
+            },
+          });
+        }
+      }
 
       // Record OrderStatusHistory
       await tx.orderStatusHistory.create({
@@ -173,6 +268,8 @@ export class OrdersService {
           reason: isCod ? 'Order placed via Cash on Delivery' : 'Order placed, awaiting payment',
         },
       });
+
+      const shopAlerts: ShopOrderAlertPayload[] = [];
 
       // Create Seller Suborders
       for (const [shopId, items] of shopItemsMap.entries()) {
@@ -264,6 +361,16 @@ export class OrdersService {
             body: `You have received a new order for ${items.length} item(s) from shop "${shop.name}". Total: LKR ${sellerTotal}`,
           },
         });
+
+        shopAlerts.push({
+          sellerOrderId: sellerOrder.id,
+          shopId,
+          shopName: shop.name,
+          shopUserId: shop.userId,
+          shopPhone: shop.phone,
+          itemCount: items.reduce((sum, i) => sum + i.quantity, 0),
+          sellerTotalLKR: sellerTotal.toFixed(2),
+        });
       }
 
       // Clear customer's cart
@@ -280,10 +387,27 @@ export class OrdersService {
         },
       });
 
-      return parentOrder;
+      return { parentOrder, shopAlerts };
     });
 
-    return this.getCustomerOrderById(userId, createdOrder.id);
+    // Dispatch external WhatsApp & SMS alerts to Admin and participating Shop Owners
+    try {
+      await this.orderAlertsService.dispatchNewOrderAlerts({
+        orderId: checkoutResult.parentOrder.id,
+        grandTotalLKR: checkoutResult.parentOrder.grandTotal.toFixed(2),
+        paymentMethod: dto.paymentMethod ?? 'CASH_ON_DELIVERY',
+        customerName: `${profile.firstName} ${profile.lastName}`.trim() || 'Customer',
+        deliveryDistrict: address.district,
+        deliveryCity: address.city,
+        shopOrders: checkoutResult.shopAlerts,
+      });
+    } catch (err) {
+      this.logger.warn(
+        `Failed to dispatch external order alerts for order ${checkoutResult.parentOrder.id}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+
+    return this.getCustomerOrderById(userId, checkoutResult.parentOrder.id);
   }
 
   // ─── Customer Orders ─────────────────────────────────────────────────────────
@@ -443,7 +567,10 @@ export class OrdersService {
 
     const sellerOrder = await this.prisma.sellerOrder.findFirst({
       where: { id: sellerOrderId, shopId: shop.id },
-      include: { order: { include: { customerProfile: true } } },
+      include: {
+        items: true,
+        order: { include: { customerProfile: true } },
+      },
     });
     if (!sellerOrder) throw new NotFoundException('Seller order not found');
 
@@ -487,9 +614,37 @@ export class OrdersService {
           where: { sellerOrderId },
           data: { status: DeliveryStatus.DISPATCHED, dispatchedAt: new Date() },
         });
+      } else if (
+        dto.status === OrderStatus.CANCELLED &&
+        sellerOrder.status !== OrderStatus.CANCELLED
+      ) {
+        // Release reserved stock back into inventory
+        for (const item of sellerOrder.items) {
+          if (item.productVariantId) {
+            await tx.productVariant.update({
+              where: { id: item.productVariantId },
+              data: { stock: { increment: item.quantity } },
+            });
+            await tx.inventoryMovement.create({
+              data: {
+                productVariantId: item.productVariantId,
+                delta: item.quantity,
+                reason: 'SELLER_ORDER_CANCELLED',
+                referenceId: sellerOrderId,
+                createdBy: userId,
+              },
+            });
+          }
+        }
+
+        // Reverse pending commission
+        await tx.commission.updateMany({
+          where: { sellerOrderId },
+          data: { status: 'REVERSED' },
+        });
       }
 
-      // Check if all sellerOrders of parent order are DELIVERED
+      // Sync parent order status when all suborders are DELIVERED or CANCELLED
       const allSuborders = await tx.sellerOrder.findMany({
         where: { orderId: sellerOrder.orderId },
       });
@@ -497,6 +652,11 @@ export class OrdersService {
         await tx.order.update({
           where: { id: sellerOrder.orderId },
           data: { status: OrderStatus.DELIVERED },
+        });
+      } else if (allSuborders.every((so) => so.status === OrderStatus.CANCELLED)) {
+        await tx.order.update({
+          where: { id: sellerOrder.orderId },
+          data: { status: OrderStatus.CANCELLED },
         });
       }
 
@@ -546,6 +706,198 @@ export class OrdersService {
     });
 
     return updated;
+  }
+
+  // ─── Customer Cancellation & Return Requests ─────────────────────────────────
+
+  async cancelCustomerOrder(userId: string, orderId: string, dto: CancelOrderDto) {
+    const profile = await this.prisma.customerProfile.findUnique({
+      where: { userId },
+    });
+    if (!profile) throw new NotFoundException('Customer profile not found');
+
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, customerProfileId: profile.id },
+      include: {
+        sellerOrders: {
+          include: {
+            items: true,
+            shop: { select: { userId: true, name: true } },
+          },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+
+    if (order.status === OrderStatus.PENDING_PAYMENT) {
+      return this.prisma.$transaction(async (tx) => {
+        const cancelledOrder = await tx.order.update({
+          where: { id: order.id },
+          data: { status: OrderStatus.CANCELLED },
+        });
+
+        await tx.orderStatusHistory.create({
+          data: {
+            orderId: order.id,
+            fromStatus: order.status,
+            toStatus: OrderStatus.CANCELLED,
+            changedBy: userId,
+            reason: dto.reason ?? 'Cancelled by customer before payment',
+          },
+        });
+
+        for (const so of order.sellerOrders) {
+          if (so.status !== OrderStatus.CANCELLED) {
+            await tx.sellerOrder.update({
+              where: { id: so.id },
+              data: { status: OrderStatus.CANCELLED },
+            });
+            await tx.orderStatusHistory.create({
+              data: {
+                sellerOrderId: so.id,
+                fromStatus: so.status,
+                toStatus: OrderStatus.CANCELLED,
+                changedBy: userId,
+                reason: dto.reason ?? 'Parent order cancelled by customer',
+              },
+            });
+
+            for (const item of so.items) {
+              if (item.productVariantId) {
+                await tx.productVariant.update({
+                  where: { id: item.productVariantId },
+                  data: { stock: { increment: item.quantity } },
+                });
+                await tx.inventoryMovement.create({
+                  data: {
+                    productVariantId: item.productVariantId,
+                    delta: item.quantity,
+                    reason: 'CUSTOMER_ORDER_CANCELLED',
+                    referenceId: order.id,
+                    createdBy: userId,
+                  },
+                });
+              }
+            }
+
+            await tx.commission.updateMany({
+              where: { sellerOrderId: so.id },
+              data: { status: 'REVERSED' },
+            });
+
+            await tx.notification.create({
+              data: {
+                userId: so.shop.userId,
+                title: `Order Cancelled #${so.id.slice(-6).toUpperCase()}`,
+                body: `Customer cancelled order before payment. Stock has been restored.`,
+              },
+            });
+          }
+        }
+
+        return cancelledOrder;
+      });
+    }
+
+    if (
+      order.status === OrderStatus.CONFIRMED ||
+      order.status === OrderStatus.PROCESSING
+    ) {
+      return this.prisma.$transaction(async (tx) => {
+        const updated = await tx.order.update({
+          where: { id: order.id },
+          data: { status: OrderStatus.CANCELLATION_REQUESTED },
+        });
+
+        await tx.orderStatusHistory.create({
+          data: {
+            orderId: order.id,
+            fromStatus: order.status,
+            toStatus: OrderStatus.CANCELLATION_REQUESTED,
+            changedBy: userId,
+            reason: dto.reason ?? 'Cancellation requested by customer',
+          },
+        });
+
+        for (const so of order.sellerOrders) {
+          if (
+            so.status === OrderStatus.CONFIRMED ||
+            so.status === OrderStatus.PROCESSING
+          ) {
+            await tx.sellerOrder.update({
+              where: { id: so.id },
+              data: { status: OrderStatus.CANCELLATION_REQUESTED },
+            });
+            await tx.notification.create({
+              data: {
+                userId: so.shop.userId,
+                title: `Cancellation Requested #${so.id.slice(-6).toUpperCase()}`,
+                body: `Customer requested cancellation. Reason: ${dto.reason ?? 'Not specified'}`,
+              },
+            });
+          }
+        }
+
+        return updated;
+      });
+    }
+
+    throw new BadRequestException(
+      `Order cannot be cancelled in its current status "${order.status}"`,
+    );
+  }
+
+  async requestSellerOrderReturn(
+    userId: string,
+    sellerOrderId: string,
+    dto: CancelOrderDto,
+  ) {
+    const profile = await this.prisma.customerProfile.findUnique({
+      where: { userId },
+    });
+    if (!profile) throw new NotFoundException('Customer profile not found');
+
+    const sellerOrder = await this.prisma.sellerOrder.findFirst({
+      where: {
+        id: sellerOrderId,
+        order: { customerProfileId: profile.id },
+      },
+      include: { shop: { select: { userId: true, name: true } } },
+    });
+    if (!sellerOrder) throw new NotFoundException('Order item group not found');
+
+    if (sellerOrder.status !== OrderStatus.DELIVERED) {
+      throw new BadRequestException(
+        'Returns can only be requested for delivered suborders',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.sellerOrder.update({
+        where: { id: sellerOrderId },
+        data: { status: OrderStatus.RETURN_REQUESTED },
+      });
+
+      await tx.orderStatusHistory.create({
+        data: {
+          sellerOrderId,
+          fromStatus: sellerOrder.status,
+          toStatus: OrderStatus.RETURN_REQUESTED,
+          changedBy: userId,
+          reason: dto.reason ?? 'Return requested by customer',
+        },
+      });
+
+      await tx.notification.create({
+        data: {
+          userId: sellerOrder.shop.userId,
+          title: `Return Requested #${sellerOrderId.slice(-6).toUpperCase()}`,
+          body: `A customer requested a return for "${sellerOrder.shop.name}". Reason: ${dto.reason ?? 'Not specified'}`,
+        },
+      });
+
+      return updated;
+    });
   }
 
   // ─── Administrator Orders ────────────────────────────────────────────────────

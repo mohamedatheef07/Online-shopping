@@ -3,129 +3,7 @@
 import React, { useState, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import ProductCard from '../../components/ProductCard';
-
-const ALL_PRODUCTS = [
-  {
-    id: 'prod_1',
-    name: 'Handcrafted Batik Floral Maxi Dress',
-    slug: 'handcrafted-batik-floral-maxi-dress',
-    brand: 'Colombo Threads',
-    basePrice: 6500,
-    salePrice: 5200,
-    shopName: 'Colombo Threads',
-    shopSlug: 'colombo-threads',
-    categoryName: 'Dresses',
-    categorySlug: 'dresses-and-clothing',
-    imageUrl: 'https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?auto=format&fit=crop&w=600&q=80',
-    rating: 4.9,
-    reviewCount: 28,
-  },
-  {
-    id: 'prod_2',
-    name: 'Ceylon King Coconut & Turmeric Glow Serum',
-    slug: 'ceylon-king-coconut-turmeric-glow-serum',
-    brand: 'Ceylon Glow',
-    basePrice: 3800,
-    salePrice: 3200,
-    shopName: 'Ceylon Glow Organics',
-    shopSlug: 'ceylon-glow-organics',
-    categoryName: 'Skincare',
-    categorySlug: 'skincare',
-    imageUrl: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=600&q=80',
-    rating: 5.0,
-    reviewCount: 42,
-  },
-  {
-    id: 'prod_3',
-    name: 'Handmade Leather Weekend Duffel Bag',
-    slug: 'handmade-leather-weekend-duffel-bag',
-    brand: 'Kandy Leather',
-    basePrice: 14500,
-    salePrice: null,
-    shopName: 'Kandy Leather Works',
-    shopSlug: 'kandy-leather-works',
-    categoryName: 'Bags',
-    categorySlug: 'bags',
-    imageUrl: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=600&q=80',
-    rating: 4.8,
-    reviewCount: 15,
-  },
-  {
-    id: 'prod_4',
-    name: 'Matte Velour Ceylon Rose Lip Tint',
-    slug: 'matte-velour-ceylon-rose-lip-tint',
-    brand: 'Lanka Botanics',
-    basePrice: 2400,
-    salePrice: 1950,
-    shopName: 'Ceylon Glow Organics',
-    shopSlug: 'ceylon-glow-organics',
-    categoryName: 'Cosmetics',
-    categorySlug: 'cosmetics',
-    imageUrl: 'https://images.unsplash.com/photo-1586495777744-4413f21062fa?auto=format&fit=crop&w=600&q=80',
-    rating: 4.7,
-    reviewCount: 19,
-  },
-  {
-    id: 'prod_5',
-    name: 'Pure Silk Hand-Dyed Coastal Sarong',
-    slug: 'pure-silk-hand-dyed-coastal-sarong',
-    brand: 'Galle Silk',
-    basePrice: 4800,
-    salePrice: 4100,
-    shopName: 'Galle Silk Studio',
-    shopSlug: 'galle-silk-studio',
-    categoryName: 'Dresses',
-    categorySlug: 'dresses-and-clothing',
-    imageUrl: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=600&q=80',
-    rating: 4.8,
-    reviewCount: 31,
-  },
-  {
-    id: 'prod_6',
-    name: 'Woven Bohemian Espadrille Wedges',
-    slug: 'woven-bohemian-espadrille-wedges',
-    brand: 'Tropical Soles',
-    basePrice: 5600,
-    salePrice: 4900,
-    shopName: 'Tropical Soles Lanka',
-    shopSlug: 'tropical-soles-lanka',
-    categoryName: 'Shoes',
-    categorySlug: 'shoes',
-    imageUrl: 'https://images.unsplash.com/photo-1543163521-1bf539c55dd2?auto=format&fit=crop&w=600&q=80',
-    rating: 4.6,
-    reviewCount: 12,
-  },
-  {
-    id: 'prod_7',
-    name: 'Ceylon Blue Sapphire Sterling Silver Ring',
-    slug: 'ceylon-blue-sapphire-silver-ring',
-    brand: 'Lanka Gems',
-    basePrice: 18500,
-    salePrice: 16500,
-    shopName: 'Lanka Gem & Jewels',
-    shopSlug: 'lanka-gem-jewels',
-    categoryName: 'Jewellery',
-    categorySlug: 'jewellery',
-    imageUrl: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=600&q=80',
-    rating: 5.0,
-    reviewCount: 24,
-  },
-  {
-    id: 'prod_8',
-    name: 'Pure Organic Sandalwood Face Cleanser',
-    slug: 'pure-organic-sandalwood-face-cleanser',
-    brand: 'Ceylon Glow',
-    basePrice: 2200,
-    salePrice: null,
-    shopName: 'Ceylon Glow Organics',
-    shopSlug: 'ceylon-glow-organics',
-    categoryName: 'Skincare',
-    categorySlug: 'skincare',
-    imageUrl: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=600&q=80',
-    rating: 4.8,
-    reviewCount: 37,
-  },
-];
+import { ALL_PRODUCTS } from '../../lib/catalog';
 
 const CATEGORIES = [
   { label: 'All Products', value: 'all' },
@@ -168,12 +46,15 @@ function ProductCatalogContent() {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16">
-      <div className="mb-8">
-        <h1 className="text-3xl font-extrabold tracking-tight text-zinc-900 dark:text-white">
-          Marketplace Catalog
+      <div className="mb-8 space-y-2">
+        <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 tracking-wider uppercase px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800">
+          Curated Ceylon Catalog
+        </span>
+        <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-zinc-950 dark:text-white font-display">
+          Marketplace <span className="font-serif-luxury italic font-normal text-gradient-emerald">Collections</span>
         </h1>
-        <p className="text-sm text-zinc-500 mt-1">
-          Explore handcrafted garments, skincare, jewellery, and essentials from verified Sri Lankan boutiques.
+        <p className="text-sm text-zinc-600 dark:text-zinc-400">
+          Explore handcrafted garments, organic skincare, natural gems, and essentials from verified Sri Lankan boutiques. Showing {filtered.length} curated item{filtered.length === 1 ? '' : 's'}.
         </p>
       </div>
 

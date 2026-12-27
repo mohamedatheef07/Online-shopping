@@ -121,48 +121,48 @@ export default function Home() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
             {/* Left Column: Heading & Value Prop */}
-            <div className="lg:col-span-7 space-y-6 text-center lg:text-left">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-semibold tracking-wide">
-                <span>🇱🇰</span> The Premier Sri Lankan Multi-Vendor Marketplace
+            <div className="lg:col-span-7 space-y-5 text-center lg:text-left">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold tracking-wide shadow-xs">
+                <span>🇱🇰</span> Curated Multi-Vendor Marketplace
               </div>
 
-              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-zinc-900 dark:text-white leading-[1.12]">
-                Shop Distinctive Creations from <span className="text-transparent bg-clip-text bg-gradient-to-r from-emerald-600 to-teal-500">Sri Lanka’s Finest Shops</span>
+              <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-zinc-950 dark:text-white leading-[1.1] font-display">
+                Shop Sri Lanka’s <span className="font-serif-luxury italic font-normal text-gradient-emerald">Finest Boutiques</span>
               </h1>
 
-              <p className="text-base sm:text-lg text-zinc-600 dark:text-zinc-300 max-w-2xl leading-relaxed">
-                Connect directly with verified independent boutiques, fashion designers, and artisans across the island. Discover authentic dresses, cosmetics, skincare, and handcrafted goods with a single, seamless checkout.
+              <p className="text-base sm:text-lg text-zinc-600 dark:text-zinc-300 max-w-xl leading-relaxed">
+                Authentic dresses, organic Ceylon skincare, bags, shoes & handcrafted goods from verified local makers — delivered islandwide in one cart.
               </p>
 
               {/* Action Buttons */}
               <div className="flex flex-col sm:flex-row gap-3 pt-2 justify-center lg:justify-start">
                 <Link
                   href="/products"
-                  className="px-7 py-3.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm shadow-lg shadow-emerald-600/30 transition-all text-center"
+                  className="px-8 py-3.5 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-xl shadow-emerald-600/25 transition-all text-center hover:scale-[1.02]"
                 >
-                  Explore Marketplace
+                  Shop Now &rarr;
                 </Link>
                 <Link
                   href="/shops"
-                  className="px-7 py-3.5 rounded-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-900 dark:text-zinc-100 font-semibold text-sm transition-all text-center"
+                  className="px-8 py-3.5 rounded-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 hover:border-emerald-500 text-zinc-900 dark:text-zinc-100 font-bold text-sm transition-all text-center shadow-xs"
                 >
-                  Browse Verified Shops
+                  Explore Boutiques
                 </Link>
               </div>
 
               {/* Platform trust indicators */}
-              <div className="pt-6 grid grid-cols-3 gap-4 border-t border-zinc-200 dark:border-zinc-800 text-left">
+              <div className="pt-6 grid grid-cols-3 gap-4 border-t border-zinc-200/80 dark:border-zinc-800 text-left">
                 <div>
-                  <div className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white">25 Districts</div>
-                  <div className="text-xs text-zinc-500">Islandwide Doorstep Delivery</div>
+                  <div className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white font-display">25 Districts</div>
+                  <div className="text-xs text-zinc-500">Islandwide Courier</div>
                 </div>
                 <div>
-                  <div className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white">100% Curated</div>
-                  <div className="text-xs text-zinc-500">Verified Lankan Boutiques</div>
+                  <div className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white font-display">1 Cart</div>
+                  <div className="text-xs text-zinc-500">Multiple Boutiques</div>
                 </div>
                 <div>
-                  <div className="text-xl sm:text-2xl font-bold text-zinc-900 dark:text-white">1 Cart</div>
-                  <div className="text-xs text-zinc-500">Shop Multiple Sellers</div>
+                  <div className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white font-display">Cash on Delivery</div>
+                  <div className="text-xs text-zinc-500">Or Secure Card</div>
                 </div>
               </div>
             </div>
